@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0b0c">
+  <title>Verificación de miembro · 24/7 Training</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <!-- PLAN B: página con nombre y foto. Se abre con /miembro/?id=CODIGO -->
+  <main class="panel" id="panel">
+    <img class="logo" src="../assets/logo.png" alt="24/7 Training">
+    <div id="content"><p>Verificando…</p></div>
+    <p class="foot">Verificación de tarjeta · 24/7 Training</p>
+  </main>
+
+  <script>
+    (function () {
+      var content = document.getElementById("content");
+      var id = new URLSearchParams(location.search).get("id") || "";
+
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      }
+      function svgIcon(ok) {
+        var path = ok ? "M5 12.5l4.5 4.5L19 7.5" : "M6 6l12 12M18 6L6 18";
+        var color = ok ? "#2ecc71" : "#ff4d4f";
+        var d = el("div", "badge" + (ok ? "" : " bad"));
+        d.setAttribute("aria-hidden", "true");
+        d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="' + color +
+          '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>';
+        return d;
+      }
+      function show(nodes) {
+        content.replaceChildren.apply(content, nodes);
+      }
+      function failure(title, msg) {
+        show([svgIcon(false), el("h1", "status-bad", title), el("p", "", msg)]);
+      }
+      function initialsOf(name) {
+        return name.split(/\s+/).filter(Boolean).slice(0, 2)
+          .map(function (w) { return w[0].toUpperCase(); }).join("");
+      }
+
+      // Solo se aceptan códigos simples (letras, números, guion). Evita rutas raras.
+      if (!/^[A-Za-z0-9_-]{4,64}$/.test(id)) {
+        return failure("Tarjeta no válida", "No se pudo verificar esta tarjeta.");
+      }
+
+      fetch("data/" + id + ".json", { cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error("nf"); return r.json(); })
+        .then(function (m) {
+          var vigente = true;
+          if (m.vigencia) { vigente = new Date(m.vigencia + "T23:59:59") >= new Date(); }
+          var activo = m.estado === "activo" && vigente;
+
+          if (!activo) {
+            return failure("Membresía inactiva", "Esta tarjeta ya no está vigente. No corresponde el ingreso.");
+          }
+
+          var nodes = [];
+          if (m.foto) {
+            var img = el("img", "avatar");
+            img.alt = "Foto de " + m.nombre;
+            img.src = "fotos/" + m.foto;
+            img.onerror = function () { img.replaceWith(el("div", "initials", initialsOf(m.nombre))); };
+            nodes.push(img);
+          } else {
+            nodes.push(el("div", "initials", initialsOf(m.nombre)));
+          }
+          nodes.push(el("h1", "", m.nombre));
+          nodes.push(el("p", "status-ok", "✅ Miembro activo de 24/7 Training"));
+          if (m.vigencia) {
+            var meta = el("div", "meta");
+            var f = new Date(m.vigencia + "T12:00:00").toLocaleDateString("es-CL", { day: "2-digit", month: "long", year: "numeric" });
+            meta.appendChild(el("p", "", "Vigente hasta el " + f));
+            nodes.push(meta);
+          }
+          show(nodes);
+        })
+        .catch(function () {
+          failure("Tarjeta no encontrada", "Esta tarjeta no está registrada en 24/7 Training.");
+        });
+    })();
+  </script>
+</body>
+</html>

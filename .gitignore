@@ -1,0 +1,6 @@
+.DS_Store
+out/
+CLAUDE.md
+__pycache__/
+.claude/
+preview/paginas.png
