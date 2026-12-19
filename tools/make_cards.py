@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verificación 24/7 Training: genera el QR y las tarjetas PVC.
+"""Verificación 24/7 Training: genera el QR y las tarjetas digitales.
 
 Modo A (por defecto): una sola tarjeta para todos. El QR apunta a la página principal.
     python3 tools/make_cards.py --base-url https://USUARIO.github.io/verificacion-247-training
@@ -14,6 +14,7 @@ Logo: si existe assets/logo.png (PNG con fondo transparente) se usa en la tarjet
 import argparse
 import csv
 import json
+import re
 import secrets
 import sys
 from pathlib import Path
@@ -26,16 +27,15 @@ from reportlab.pdfgen import canvas
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "out"
 CSV_PATH = Path(__file__).resolve().parent / "members.csv"
-DATA_DIR = ROOT / "miembro" / "data"
-LOGO_PNG = ROOT / "assets" / "logo.png"
+DATA_DIR = ROOT / "verificacion" / "miembro" / "data"
+LOGO_PNG = ROOT / "verificacion" / "assets" / "logo.png"
 
 ACCENT = HexColor("#0b8048")   # mismo color de assets/style.css
 BG = HexColor("#0b0b0c")
 GREY = HexColor("#9a9aa2")
 
-# Tarjeta CR80 (credencial estándar) + 3 mm de sangrado por lado, que pide la imprenta.
-CARD_W, CARD_H, BLEED = 85.6 * mm, 54 * mm, 3 * mm
-PAGE_W, PAGE_H = CARD_W + 2 * BLEED, CARD_H + 2 * BLEED
+# Tarjeta digital 9:16 para mostrar en el teléfono.
+PAGE_W, PAGE_H = 90 * mm, 160 * mm
 
 
 def draw_qr(c, url, x, y, size):
@@ -58,51 +58,24 @@ def draw_qr(c, url, x, y, size):
                 col += 1
 
 
-def draw_logo(c, cx, top_y, width):
-    if LOGO_PNG.exists():
-        c.drawImage(str(LOGO_PNG), cx - width / 2, top_y - width * 0.42, width=width,
-                    height=width * 0.42, preserveAspectRatio=True, anchor="c", mask="auto")
-        return
-    c.setFillColor(ACCENT)
-    c.setFont("Helvetica-Bold", 30)
-    c.drawCentredString(cx, top_y - 12 * mm, "24/7")
-    c.setFillColor(white)
-    c.setFont("Helvetica-Bold", 11)
-    c.drawCentredString(cx, top_y - 17.5 * mm, "T R A I N I N G")
-
-
-def page_front(c, nombre=None):
-    c.setPageSize((PAGE_W, PAGE_H))
+def page_card(c, url, nombre=None):
     c.setFillColor(BG)
     c.rect(0, 0, PAGE_W, PAGE_H, stroke=0, fill=1)
     c.setFillColor(ACCENT)
-    c.rect(0, 0, PAGE_W, BLEED + 5 * mm, stroke=0, fill=1)   # franja inferior (llega al sangrado)
-    draw_logo(c, PAGE_W / 2, PAGE_H - BLEED - 8 * mm, 52 * mm)
-    c.setFillColor(GREY)
-    c.setFont("Helvetica", 7)
-    c.drawCentredString(PAGE_W / 2, BLEED + 14 * mm, "TARJETA DE MIEMBRO" if not nombre else "MIEMBRO")
-    if nombre:
-        c.setFillColor(white)
-        c.setFont("Helvetica-Bold", 13)
-        c.drawCentredString(PAGE_W / 2, BLEED + 8.2 * mm, nombre[:32])
-    c.showPage()
-
-
-def page_back(c, url, pie):
-    c.setPageSize((PAGE_W, PAGE_H))
-    c.setFillColor(BG)
-    c.rect(0, 0, PAGE_W, PAGE_H, stroke=0, fill=1)
-    box = 34 * mm                                   # cuadro blanco (incluye zona de silencio)
-    bx, by = (PAGE_W - box) / 2, BLEED + 8 * mm
+    c.rect(0, 0, PAGE_W, 8 * mm, stroke=0, fill=1)
+    c.drawImage(str(LOGO_PNG), 7 * mm, PAGE_H - 48 * mm, width=76 * mm, height=34 * mm,
+                preserveAspectRatio=True, anchor="c", mask="auto")
+    box = 64 * mm                                   # cuadro blanco (incluye zona de silencio)
+    bx, by = (PAGE_W - box) / 2, 38 * mm
     c.setFillColor(white)
-    c.roundRect(bx, by, box, box, 2 * mm, stroke=0, fill=1)
-    draw_qr(c, url, bx + 3 * mm, by + 3 * mm, box - 6 * mm)   # QR de 28 mm
-    c.setFillColor(white)
-    c.setFont("Helvetica-Bold", 8)
-    c.drawCentredString(PAGE_W / 2, PAGE_H - BLEED - 5 * mm, "ESCANEA PARA VERIFICAR")
+    c.roundRect(bx, by, box, box, 4 * mm, stroke=0, fill=1)
+    draw_qr(c, url, bx + 5 * mm, by + 5 * mm, box - 10 * mm)
     c.setFillColor(GREY)
-    c.setFont("Helvetica", 6)
-    c.drawCentredString(PAGE_W / 2, BLEED + 3.5 * mm, pie)
+    c.setFont("Helvetica", 9)
+    c.drawCentredString(PAGE_W / 2, 31 * mm, "ESCANEA PARA VERIFICAR")
+    c.setFillColor(white)
+    c.setFont("Helvetica-Bold", 18)
+    c.drawCentredString(PAGE_W / 2, 19 * mm, (nombre or "TARJETA DE MIEMBRO")[:26])
     c.showPage()
 
 
@@ -116,8 +89,7 @@ def modo_a(base):
     url = base.rstrip("/") + "/"
     c = canvas.Canvas(str(OUT / "tarjeta_general.pdf"), pagesize=(PAGE_W, PAGE_H))
     c.setTitle("Tarjeta 24/7 Training")
-    page_front(c)
-    page_back(c, url, url.replace("https://", "").rstrip("/"))
+    page_card(c, url)
     c.save()
     save_qr_files(url, "qr_general")
     print(f"OK  Modo A  ->  {OUT/'tarjeta_general.pdf'}\n    QR apunta a: {url}")
@@ -143,18 +115,17 @@ def modo_b(base):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     for old in DATA_DIR.glob("*.json"):              # un archivo por persona; refleja el CSV al día
         old.unlink()
-    c = canvas.Canvas(str(OUT / "tarjetas_miembros.pdf"), pagesize=(PAGE_W, PAGE_H))
-    c.setTitle("Tarjetas de miembros 24/7 Training")
     for r in rows:
         token = r["token"].strip()
         data = {"nombre": r["nombre"].strip(), "estado": (r.get("estado") or "activo").strip().lower(),
                 "vigencia": (r.get("vigencia") or "").strip(), "foto": (r.get("foto") or "").strip()}
         (DATA_DIR / f"{token}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        url = f"{base.rstrip('/')}/miembro/?id={token}"
-        page_front(c, data["nombre"])
-        page_back(c, url, f"N° {token}")
-    c.save()
-    print(f"OK  Modo B  ->  {OUT/'tarjetas_miembros.pdf'}  ({len(rows)} tarjetas)")
+        nombre_pdf = re.sub(r"[^\w-]+", "_", data["nombre"] or "miembro")
+        c = canvas.Canvas(str(OUT / f"tarjeta_{nombre_pdf}_{token}.pdf"), pagesize=(PAGE_W, PAGE_H))
+        c.setTitle(f"Tarjeta 24/7 Training - {data['nombre'] or token}")
+        page_card(c, f"{base.rstrip('/')}/miembro/?id={token}", data["nombre"])
+        c.save()
+    print(f"OK  Modo B  ->  {len(rows)} PDF en {OUT}")
     print(f"    Datos publicables en {DATA_DIR}  (súbelos al repo)")
 
 

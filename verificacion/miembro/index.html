@@ -64,7 +64,9 @@
           }
 
           var nodes = [];
-          if (m.foto) {
+          if (!m.nombre) {
+            nodes.push(svgIcon(true));
+          } else if (m.foto) {
             var img = el("img", "avatar");
             img.alt = "Foto de " + m.nombre;
             img.src = "fotos/" + m.foto;
@@ -73,7 +75,7 @@
           } else {
             nodes.push(el("div", "initials", initialsOf(m.nombre)));
           }
-          nodes.push(el("h1", "", m.nombre));
+          nodes.push(el("h1", "", m.nombre || "Miembro oficial"));
           nodes.push(el("p", "status-ok", "✅ Miembro activo de 24/7 Training"));
           if (m.vigencia) {
             var meta = el("div", "meta");
