@@ -8,7 +8,7 @@ Es un sitio estático (solo HTML), así que se puede publicar gratis con **GitHu
 
 | Archivo | Qué es |
 |---|---|
-| `verificacion/index.html` | **Opción A (principal):** una sola página: "Miembro oficial de 24/7 Training". El mismo QR sirve para todas las tarjetas. |
+| `verificacion/index.html` | Página general: solo pide escanear el QR; no aprueba a nadie. Las tarjetas usan `miembro/?id=CODIGO`. No usar `--modo A`. |
 | `verificacion/miembro/index.html` | **Opción B (plan B):** página con nombre, foto y vigencia de cada persona. Se abre con `/miembro/?id=CODIGO`. |
 | `verificacion/miembro/data/` | Un archivo `.json` por persona (los genera el script). **Los de ejemplo son de prueba: bórralos antes de usar de verdad.** |
 | `tools/make_cards.py` | Genera el QR y las tarjetas en PDF listos para imprenta. |
