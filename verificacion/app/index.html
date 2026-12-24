@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0b0c">
+  <meta name="apple-mobile-web-app-title" content="24/7">
+  <title>Verificador · 24/7 Training</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icono-180.png">
+  <link rel="stylesheet" href="../assets/style.css">
+  <style>
+    [hidden] { display: none !important; }
+    .badge { font-size: 3rem; }
+    button { width: 100%; min-height: 56px; margin-top: 24px; border: 0; border-radius: 14px;
+      background: var(--accent); color: #fff; font: 700 1.1rem system-ui, sans-serif; cursor: pointer; }
+    video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; background: #000; }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <img class="logo" src="../assets/logo.png" alt="24/7 Training">
+    <video id="video" playsinline muted hidden></video>
+    <div id="resultado" role="status" aria-live="assertive"></div>
+    <button id="boton" type="button">Verificar miembro</button>
+    <p class="foot">Verificador de tarjetas · 24/7 Training</p>
+  </main>
+  <script src="jsQR.js"></script>
+  <script src="verificar.js"></script>
+  <script>
+    (function () {
+      var video = document.getElementById("video");
+      var salida = document.getElementById("resultado");
+      var boton = document.getElementById("boton");
+      var lienzo = document.createElement("canvas");
+      var stream = null;
+
+      function apagar() {
+        if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+        stream = null;
+        video.hidden = true;
+      }
+      function texto(tag, cls, t) {
+        var n = document.createElement(tag);
+        n.className = cls;
+        n.textContent = t;
+        salida.appendChild(n);
+      }
+      // ok: true = verde, false = rojo, null = no se pudo comprobar
+      function mostrar(ok, titulo, detalle) {
+        apagar();
+        salida.replaceChildren();
+        if (ok !== null) texto("div", "badge" + (ok ? " status-ok" : " bad status-bad"), ok ? "✓" : "✕");
+        texto("h1", ok === null ? "" : ok ? "status-ok" : "status-bad", titulo);
+        texto("p", "", detalle);
+        boton.textContent = "Escanear otro";
+        boton.hidden = false;
+        if (navigator.vibrate) navigator.vibrate(ok ? 100 : [100, 80, 100]);
+      }
+
+      function comprobar(leido) {
+        apagar();
+        var id = codigoDeTarjeta(leido);
+        if (!id) return mostrar(false, "No puede entrar", "Este QR no es una tarjeta de 24/7 Training.");
+        salida.replaceChildren();
+        texto("p", "", "Verificando…");
+        // ?t= evita una copia guardada: una tarjeta dada de baja se rechaza altiro.
+        fetch("../miembro/data/" + id + ".json?t=" + Date.now(), { cache: "no-store" })
+          .then(function (r) {
+            if (r.status === 404) return null;
+            if (!r.ok) throw new Error(r.status);
+            return r.json();
+          })
+          .then(function (m) {
+            if (!m || !vigente(m, new Date())) return mostrar(false, "No puede entrar", "La tarjeta no existe o no está vigente.");
+            mostrar(true, "Puede entrar", m.nombre || "Miembro oficial de 24/7 Training");
+          })
+          .catch(function () {
+            mostrar(null, "Sin conexión", "No se pudo comprobar la tarjeta. Revisa el internet y escanea de nuevo.");
+          });
+      }
+
+      function leer() {
+        if (!stream) return;
+        if (video.readyState >= 2 && video.videoWidth) {
+          var k = Math.min(1, 800 / video.videoWidth);
+          lienzo.width = video.videoWidth * k;
+          lienzo.height = video.videoHeight * k;
+          var ctx = lienzo.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(video, 0, 0, lienzo.width, lienzo.height);
+          var img = ctx.getImageData(0, 0, lienzo.width, lienzo.height);
+          var qr = jsQR(img.data, img.width, img.height);
+          if (qr && qr.data) return comprobar(qr.data);
+        }
+        setTimeout(leer, 150);
+      }
+
+      boton.addEventListener("click", function () {
+        salida.replaceChildren();
+        boton.hidden = true;
+        Promise.resolve()
+          .then(function () { return navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }); })
+          .then(function (s) {
+            stream = s;
+            video.srcObject = s;
+            video.hidden = false;
+            return video.play();
+          })
+          .then(leer)
+          .catch(function () {
+            mostrar(null, "No se pudo usar la cámara", "Permite el acceso a la cámara en los ajustes del teléfono.");
+          });
+      });
+
+      // La cámara se apaga si el guardia sale de la app.
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden && stream) { apagar(); boton.hidden = false; }
+      });
+    })();
+  </script>
+</body>
+</html>
