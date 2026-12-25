@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
-"""Verificación 24/7 Training: genera el QR y las tarjetas digitales.
+"""Verificación 24/7 Training: genera las tarjetas digitales, una por miembro.
 
-Modo A (por defecto): una sola tarjeta para todos. El QR apunta a la página principal.
-    python3 tools/make_cards.py --base-url https://USUARIO.github.io/verificacion-247-training
+    python3 tools/make_cards.py --base-url https://www.24-7training.cl/verificacion
 
-Modo B (plan B): una tarjeta por persona, con nombre. El QR apunta a /miembro/?id=CODIGO
-    python3 tools/make_cards.py --base-url https://USUARIO.github.io/verificacion-247-training --modo B
-
+tools/members.csv tiene los códigos: es secreto, NO va al repo (guardar copia).
 Requisitos:  pip install segno reportlab
-Logo: si existe assets/logo.png (PNG con fondo transparente) se usa en la tarjeta;
-      si no, se dibuja un logo provisorio con texto.
 """
 import argparse
 import csv
+import hashlib
 import json
-import re
 import secrets
 import sys
 from pathlib import Path
@@ -79,22 +74,6 @@ def page_card(c, url, nombre=None):
     c.showPage()
 
 
-def save_qr_files(url, stem):
-    q = segno.make(url, error="q", micro=False)
-    q.save(OUT / f"{stem}.svg", scale=10, border=4)
-    q.save(OUT / f"{stem}.png", scale=20, border=4)
-
-
-def modo_a(base):
-    url = base.rstrip("/") + "/"
-    c = canvas.Canvas(str(OUT / "tarjeta_general.pdf"), pagesize=(PAGE_W, PAGE_H))
-    c.setTitle("Tarjeta 24/7 Training")
-    page_card(c, url)
-    c.save()
-    save_qr_files(url, "qr_general")
-    print(f"OK  Modo A  ->  {OUT/'tarjeta_general.pdf'}\n    QR apunta a: {url}")
-
-
 def leer_miembros():
     if not CSV_PATH.exists():
         sys.exit(f"Falta {CSV_PATH}. Columnas: token,nombre,estado,vigencia,foto")
@@ -102,7 +81,7 @@ def leer_miembros():
         rows = list(csv.DictReader(f))
     for r in rows:                                   # genera código aleatorio si falta
         if not (r.get("token") or "").strip():
-            r["token"] = secrets.token_urlsafe(6).replace("_", "x").replace("-", "y")
+            r["token"] = secrets.token_urlsafe(12)
     with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:   # guarda los códigos nuevos
         w = csv.DictWriter(f, fieldnames=["token", "nombre", "estado", "vigencia", "foto"])
         w.writeheader()
@@ -110,29 +89,27 @@ def leer_miembros():
     return rows
 
 
-def modo_b(base):
+def generar(base):
     rows = leer_miembros()
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     for old in DATA_DIR.glob("*.json"):              # un archivo por persona; refleja el CSV al día
         old.unlink()
-    for r in rows:
+    for n, r in enumerate(rows, 1):
         token = r["token"].strip()
         data = {"nombre": r["nombre"].strip(), "estado": (r.get("estado") or "activo").strip().lower(),
                 "vigencia": (r.get("vigencia") or "").strip(), "foto": (r.get("foto") or "").strip()}
-        (DATA_DIR / f"{token}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        nombre_pdf = re.sub(r"[^\w-]+", "_", data["nombre"] or "miembro")
-        c = canvas.Canvas(str(OUT / f"tarjeta_{nombre_pdf}_{token}.pdf"), pagesize=(PAGE_W, PAGE_H))
-        c.setTitle(f"Tarjeta 24/7 Training - {data['nombre'] or token}")
+        (DATA_DIR / f"{hashlib.sha256(token.encode()).hexdigest()}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        c = canvas.Canvas(str(OUT / f"Tarjeta miembro 24-7 Training {n}.pdf"), pagesize=(PAGE_W, PAGE_H))
+        c.setTitle(f"Tarjeta 24/7 Training {n}")
         page_card(c, f"{base.rstrip('/')}/miembro/?id={token}", data["nombre"])
         c.save()
-    print(f"OK  Modo B  ->  {len(rows)} PDF en {OUT}")
+    print(f"OK  ->  {len(rows)} PDF en {OUT}")
     print(f"    Datos publicables en {DATA_DIR}  (súbelos al repo)")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base-url", required=True, help="URL base publicada, ej: https://usuario.github.io/verificacion-247-training")
-    ap.add_argument("--modo", choices=["A", "B"], default="A")
     a = ap.parse_args()
     OUT.mkdir(exist_ok=True)
-    (modo_a if a.modo == "A" else modo_b)(a.base_url)
+    generar(a.base_url)

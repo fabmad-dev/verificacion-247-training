@@ -23,33 +23,17 @@ Es un sitio estático (solo HTML), así que se puede publicar gratis con **GitHu
 3. Después de 1 a 2 minutos queda publicado en `https://TU-USUARIO.github.io/verificacion-247-training/`.
 4. Ábrelo en el celular y revisa que se vea bien.
 
-## 2. Generar el QR y la tarjeta
-
-Requisitos: Python 3 y `pip install segno reportlab`.
+## 2. Generar las tarjetas
 
 ```bash
-# Opción A: una tarjeta para todos
-python3 tools/make_cards.py --base-url https://TU-USUARIO.github.io/verificacion-247-training
-
-# Opción B (plan B): una tarjeta por persona, con nombre
-python3 tools/make_cards.py --base-url https://www.24-7training.cl/verificacion --modo B
+python3 tools/make_cards.py --base-url https://www.24-7training.cl/verificacion
 ```
 
-Los archivos quedan en `out/`:
-
-- `tarjeta_general.pdf` (una pantalla 9:16), más `qr_general.svg` y `qr_general.png`.
-- `tarjeta_<nombre>_<codigo>.pdf` (Opción B: uno por persona).
-
-**Importante:** el QR queda grabado con la URL que le pases en `--base-url`. Cuando tengan el dominio definitivo, vuelve a generar las tarjetas **antes de imprimir**. Una vez impresas no se puede cambiar.
-
-## 3. Plan B: activar nombre y foto
-
-1. Completa `tools/members.csv`: una fila por persona (`nombre`, `estado` = `activo` o `inactivo`, `vigencia` = `AAAA-MM-DD`, `foto` opcional). Deja `token` vacío: el script crea un código aleatorio.
-2. Las fotos van en `verificacion/miembro/fotos/` y en el CSV se escribe solo el nombre del archivo (ej. `juan.jpg`). Cuadradas y livianas (menos de 200 KB).
-3. Corre el script con `--modo B`, sube al repo `verificacion/miembro/data/` y las fotos, y entrega a cada persona su PDF de `out/`.
-4. Para dar de baja a alguien: cambia su `estado` a `inactivo`, vuelve a correr el script y sube los cambios. La tarjeta pasa a decir "Membresía inactiva" sin reimprimir nada.
-
-Ojo con los datos: en GitHub Pages los archivos de `verificacion/miembro/data/` son públicos. Los códigos son aleatorios y no hay una lista que se pueda recorrer, pero quien conozca un código puede ver ese JSON. Por eso solo se guarda nombre, foto y vigencia (nada de RUT ni teléfono). Si el colegio exige más control, ese es el momento de pasar a un sistema con base de datos.
+- Una fila por persona en `tools/members.csv` (`token,nombre,estado,vigencia,foto`). Deja `token` vacío y se crea solo.
+- **`members.csv` es secreto:** no va al repo. Guarda una copia; sin él no se pueden regenerar las mismas tarjetas.
+- En el repo solo se publica la huella SHA-256 de cada código (`verificacion/miembro/data/`).
+- Para dar de baja: `estado` = `inactivo`, correr el script y subir.
+- La app del guardia está en `/verificacion/app/` y avisa si una tarjeta se repite en menos de 1 hora.
 
 ## 4. Tarjetas digitales
 

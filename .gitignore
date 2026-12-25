@@ -4,3 +4,4 @@ CLAUDE.md
 __pycache__/
 .claude/
 preview/paginas.png
+tools/members.csv
