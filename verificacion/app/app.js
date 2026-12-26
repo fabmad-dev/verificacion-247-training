@@ -5,6 +5,7 @@
   var lienzo = document.createElement("canvas");
   var ctx = lienzo.getContext("2d", { willReadFrequently: true });
   var stream = null, reloj = null, ocupado = false;
+  var instalada = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   var ultimo = "", visto = 0;
 
   function apagar() {
@@ -12,7 +13,7 @@
     stream = null;
     seguir();
     video.hidden = true;
-    boton.hidden = false;
+    boton.hidden = !instalada;
   }
   // Cierra el resultado y deja la cámara lista para la siguiente persona.
   function seguir() {
@@ -122,21 +123,31 @@
   document.addEventListener("visibilitychange", function () {
     if (document.hidden && stream) apagar();
   });
-  // Instalar: Android/Chrome avisa cuando se puede; iPhone no permite botón, solo se explica.
-  var instalar = document.getElementById("instalar"), aviso = null;
-  window.addEventListener("beforeinstallprompt", function (e) {
-    e.preventDefault();
-    aviso = e;
-    instalar.hidden = false;
-  });
-  instalar.addEventListener("click", function () {
-    instalar.hidden = true;
-    aviso.prompt();
-  });
-  window.addEventListener("appinstalled", function () { instalar.hidden = true; });
-  // iPadOS se presenta como Mac, por eso se revisa también la pantalla táctil.
-  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  if (ios && !navigator.standalone) document.getElementById("ayuda").hidden = false;
+  // Verificar solo aparece en la app instalada; en el navegador se explica cómo instalarla.
+  var instalar = document.getElementById("instalar"), ayuda = document.getElementById("ayuda"), aviso = null;
+  if (instalada) {
+    boton.hidden = false;
+  } else {
+    // iPadOS se presenta como Mac, por eso se revisa también la pantalla táctil.
+    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    ayuda.textContent = ios
+      ? "Para instalarla: toca Compartir y luego Agregar a inicio. Después ábrela desde el ícono 24-7 Check."
+      : "Para instalarla: toca el menú ⋮ y luego Agregar a la pantalla principal. Después ábrela desde el ícono 24-7 Check.";
+    ayuda.hidden = false;
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault();
+      aviso = e;
+      instalar.hidden = false;
+    });
+    instalar.addEventListener("click", function () {
+      instalar.hidden = true;
+      aviso.prompt();
+    });
+    window.addEventListener("appinstalled", function () {
+      instalar.hidden = true;
+      ayuda.textContent = "App instalada. Ábrela desde el ícono 24-7 Check.";
+    });
+  }
 
   // Guarda la app en el teléfono para que abra al instante.
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
