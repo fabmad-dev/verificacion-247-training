@@ -122,6 +122,22 @@
   document.addEventListener("visibilitychange", function () {
     if (document.hidden && stream) apagar();
   });
+  // Instalar: Android/Chrome avisa cuando se puede; iPhone no permite botón, solo se explica.
+  var instalar = document.getElementById("instalar"), aviso = null;
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    aviso = e;
+    instalar.hidden = false;
+  });
+  instalar.addEventListener("click", function () {
+    instalar.hidden = true;
+    aviso.prompt();
+  });
+  window.addEventListener("appinstalled", function () { instalar.hidden = true; });
+  // iPadOS se presenta como Mac, por eso se revisa también la pantalla táctil.
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (ios && !navigator.standalone) document.getElementById("ayuda").hidden = false;
+
   // Guarda la app en el teléfono para que abra al instante.
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 })();
