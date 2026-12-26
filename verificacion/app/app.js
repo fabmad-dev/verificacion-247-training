@@ -4,7 +4,8 @@
   var boton = document.getElementById("boton");
   var lienzo = document.createElement("canvas");
   var ctx = lienzo.getContext("2d", { willReadFrequently: true });
-  var stream = null, reloj = null, ocupado = false;
+  var repetida = document.getElementById("repetida"), relojRepetida = null;
+  var stream = null, ocupado = false;
   var instalada = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   var ultimo = "", visto = 0;
 
@@ -17,12 +18,26 @@
   }
   // Cierra el resultado y deja la cámara lista para la siguiente persona.
   function seguir() {
-    clearTimeout(reloj);
     salida.hidden = true;
     ocupado = false;
+    visto = Date.now(); // si la misma tarjeta sigue al frente, no se vuelve a leer
+  }
+  function ocultarRepetida() {
+    clearTimeout(relojRepetida);
+    repetida.hidden = true;
+  }
+  // Aviso flotante: no tapa la pantalla ni detiene el escaneo.
+  function avisarRepetida(detalle) {
+    ocultarRepetida();
+    repetida.textContent = detalle;
+    repetida.hidden = false;
+    ocupado = false;
+    relojRepetida = setTimeout(ocultarRepetida, 4000);
+    if (navigator.vibrate) navigator.vibrate(100);
   }
   // tipo: "si" (verde), "no" (rojo), "duda" (no se pudo comprobar)
   function mostrar(tipo, titulo, detalle) {
+    ocultarRepetida();
     salida.className = tipo;
     salida.replaceChildren();
     [["b", { si: "✓", no: "✕", duda: "!" }[tipo]], ["h1", titulo], ["p", detalle]].forEach(function (x) {
@@ -30,9 +45,12 @@
       n.textContent = x[1];
       salida.appendChild(n);
     });
+    var sig = document.createElement("button");
+    sig.type = "button";
+    sig.textContent = stream ? "Escanear nuevo miembro" : "Volver";
+    sig.addEventListener("click", seguir);
+    salida.appendChild(sig);
     salida.hidden = false;
-    clearTimeout(reloj);
-    reloj = setTimeout(seguir, tipo === "si" ? 1200 : 2500);
     if (navigator.vibrate) navigator.vibrate(tipo === "si" ? 100 : [100, 80, 100]);
   }
 
@@ -66,8 +84,8 @@
       .then(function (m) {
         if (!m || !vigente(m, new Date())) return mostrar("no", "No puede entrar", "La tarjeta no existe o no está vigente.");
         var min = minutosDesdeIngreso(clave);
-        if (min !== null) return mostrar("duda", "Ya ingresó",
-          "Esta tarjeta se usó hace " + (min || "menos de 1") + " min. Revisa que no la estén compartiendo.");
+        if (min !== null) return avisarRepetida(
+          "Ya ingresó: esta tarjeta se usó hace " + (min || "menos de 1") + " min. Revisa que no la estén compartiendo.");
         mostrar("si", "Puede entrar", m.nombre || "Miembro oficial de 24/7 Training");
       })
       .catch(function () {
@@ -118,7 +136,7 @@
         mostrar("duda", "No se pudo usar la cámara", "Permite el acceso a la cámara en los ajustes del teléfono.");
       });
   });
-  salida.addEventListener("click", seguir);
+  repetida.addEventListener("click", ocultarRepetida);
   // La cámara se apaga si el guardia sale de la app.
   document.addEventListener("visibilitychange", function () {
     if (document.hidden && stream) apagar();
