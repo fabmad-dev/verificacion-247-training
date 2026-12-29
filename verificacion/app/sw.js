@@ -1,6 +1,6 @@
 // Abre al instante desde la copia guardada y la actualiza por detrás.
 // Los datos de las tarjetas (.json de miembro/data) nunca se guardan.
-var CACHE = "247-check-4";
+var CACHE = "247-check-5";
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.indexOf("/miembro/") !== -1) return;

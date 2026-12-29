@@ -4,10 +4,9 @@
   var boton = document.getElementById("boton");
   var lienzo = document.createElement("canvas");
   var ctx = lienzo.getContext("2d", { willReadFrequently: true });
-  var repetida = document.getElementById("repetida"), relojRepetida = null;
   var stream = null, ocupado = false;
   var instalada = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  var ultimo = "", visto = 0;
+  var pausa = 0;
 
   function apagar() {
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
@@ -20,24 +19,10 @@
   function seguir() {
     salida.hidden = true;
     ocupado = false;
-    visto = Date.now(); // si la misma tarjeta sigue al frente, no se vuelve a leer
-  }
-  function ocultarRepetida() {
-    clearTimeout(relojRepetida);
-    repetida.hidden = true;
-  }
-  // Aviso flotante: no tapa la pantalla ni detiene el escaneo.
-  function avisarRepetida(detalle) {
-    ocultarRepetida();
-    repetida.textContent = detalle;
-    repetida.hidden = false;
-    ocupado = false;
-    relojRepetida = setTimeout(ocultarRepetida, 4000);
-    if (navigator.vibrate) navigator.vibrate(100);
+    pausa = Date.now() + 1000; // da tiempo a retirar la tarjeta anterior
   }
   // tipo: "si" (verde), "no" (rojo), "duda" (no se pudo comprobar)
   function mostrar(tipo, titulo, detalle) {
-    ocultarRepetida();
     salida.className = tipo;
     salida.replaceChildren();
     [["b", { si: "✓", no: "✕", duda: "!" }[tipo]], ["h1", titulo], ["p", detalle]].forEach(function (x) {
@@ -54,26 +39,13 @@
     if (navigator.vibrate) navigator.vibrate(tipo === "si" ? 100 : [100, 80, 100]);
   }
 
-  // Anota en el teléfono cuándo entró cada tarjeta (solo la huella) para avisar si se repite.
-  function minutosDesdeIngreso(clave) {
-    var ahora = Date.now(), ingresos = {};
-    try { ingresos = JSON.parse(localStorage.getItem("ingresos")) || {}; } catch (e) {}
-    for (var k in ingresos) if (ahora - ingresos[k] > 60 * 60000) delete ingresos[k];
-    if (ingresos[clave]) return Math.floor((ahora - ingresos[clave]) / 60000);
-    ingresos[clave] = ahora;
-    try { localStorage.setItem("ingresos", JSON.stringify(ingresos)); } catch (e) {}
-    return null;
-  }
-
   function comprobar(id) {
     if (!id) return mostrar("no", "No puede entrar", "Este QR no es una tarjeta de 24/7 Training.");
     var corte = new AbortController();
     var limite = setTimeout(function () { corte.abort(); }, 5000);
     // Siempre se pregunta al servidor: una tarjeta dada de baja se rechaza altiro.
-    var clave;
     huella(id)
       .then(function (h) {
-        clave = h;
         return fetch("../miembro/data/" + h + ".json?t=" + Date.now(), { cache: "no-store", signal: corte.signal });
       })
       .then(function (r) {
@@ -83,13 +55,9 @@
       })
       .then(function (m) {
         if (!m || !vigente(m, new Date())) return mostrar("no", "No puede entrar", "La tarjeta no existe o no está vigente.");
-        var min = minutosDesdeIngreso(clave);
-        if (min !== null) return avisarRepetida(
-          "Ya ingresó: esta tarjeta se usó hace " + (min || "menos de 1") + " min. Revisa que no la estén compartiendo.");
         mostrar("si", "Puede entrar", m.nombre || "Miembro oficial de 24/7 Training");
       })
       .catch(function () {
-        ultimo = "";
         mostrar("duda", "Sin conexión", "Revisa el internet y escanea de nuevo.");
       })
       .then(function () { clearTimeout(limite); });
@@ -97,7 +65,7 @@
 
   function leer() {
     if (!stream) return;
-    if (!ocupado && video.readyState >= 2 && video.videoWidth) {
+    if (!ocupado && Date.now() > pausa && video.readyState >= 2 && video.videoWidth) {
       // Solo el cuadrado central (lo que se ve en pantalla), a baja resolución: lee más rápido.
       var lado = Math.min(video.videoWidth, video.videoHeight);
       lienzo.width = lienzo.height = Math.min(lado, 600);
@@ -106,14 +74,8 @@
       var img = ctx.getImageData(0, 0, lienzo.width, lienzo.height);
       var qr = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
       if (qr && qr.data) {
-        // La misma tarjeta que sigue frente a la cámara no se vuelve a leer.
-        var repetido = qr.data === ultimo && Date.now() - visto < 1500;
-        ultimo = qr.data;
-        visto = Date.now();
-        if (!repetido) {
-          ocupado = true;
-          comprobar(codigoDeTarjeta(qr.data));
-        }
+        ocupado = true;
+        comprobar(codigoDeTarjeta(qr.data));
       }
     }
     setTimeout(leer, 80);
@@ -121,7 +83,7 @@
 
   boton.addEventListener("click", function () {
     boton.hidden = true;
-    ultimo = "";
+    pausa = 0;
     Promise.resolve()
       .then(function () { return navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }); })
       .then(function (s) {
@@ -136,7 +98,6 @@
         mostrar("duda", "No se pudo usar la cámara", "Permite el acceso a la cámara en los ajustes del teléfono.");
       });
   });
-  repetida.addEventListener("click", ocultarRepetida);
   // La cámara se apaga si el guardia sale de la app.
   document.addEventListener("visibilitychange", function () {
     if (document.hidden && stream) apagar();
